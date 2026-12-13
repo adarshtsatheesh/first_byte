@@ -59,3 +59,7 @@ tr:hover td{background:rgba(124,255,26,.04)}.tw{overflow-x:auto}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:60;display:flex;align-items:center;justify-content:center;padding:18px}.modal .card{max-width:760px;width:100%;max-height:88vh;overflow:auto}
 .addgrid{display:grid;grid-template-columns:1.4fr 1fr auto;gap:12px;align-items:end}@media(max-width:700px){.addgrid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+
+.io{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}@media(max-width:700px){.io{grid-template-columns:1fr}}
+.io .term{margin-top:0;height:190px;max-height:190px;width:100%;resize:none}
+textarea.term{min-height:190px}

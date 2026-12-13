@@ -1,7 +1,7 @@
 import {NextResponse as N} from 'next/server';
-import {db} from '@/lib/db';import {read,set} from '@/lib/auth';import {runC} from '@/lib/runner';
+import {db} from '@/lib/db';import {read,set} from '@/lib/auth';import {cookies} from 'next/headers';import {runC} from '@/lib/runner';
 import {MCQ,CODING,CLASSES} from '@/lib/questions';
-export const dynamic='force-dynamic';
+export const dynamic='force-dynamic';export const maxDuration=60;
 const DUR=(+process.env.DURATION_MIN||60)*60000;
 const J=(d,s=200)=>N.json(d,{status:s});
 const norm=s=>(s||'').replace(/\r/g,'').split('\n').map(l=>l.trimEnd()).join('\n').trim();
@@ -11,7 +11,8 @@ async function me(){const s=read('fb_s');if(!s)return null;const {data}=await db
 async function finalize(st,code){
  if(st.status==='submitted')return st;code=(code||'').slice(0,20000);
  let p=0;const tests=CODING[st.coding_q].tests;
- if(code.trim()){const rs=await Promise.all(tests.map(([i,o])=>runC(code,i+'\n').then(r=>norm(r.stdout)===norm(o)).catch(()=>false)));p=rs.filter(Boolean).length}
+ if(code.trim()){const rs=await Promise.all(tests.map(([i,o])=>runC(code,i+'\n').then(r=>norm(r.stdout)===norm(o)).catch(()=>null)));
+  if(rs.includes(null))throw new Error('Compiler service is busy. Please press Submit again.');p=rs.filter(Boolean).length}
  const {data}=await db.from('students').update({code,coding_score:Math.round(100*p/tests.length),coding_detail:{passed:p,total:tests.length},status:'submitted',submitted_at:new Date().toISOString()}).eq('id',st.id).select().single();
  return data}
 const adm=()=>!!read('fb_a');
@@ -25,7 +26,7 @@ async 'POST login'(req){
  set('fb_s',{id:st.id});return J({ok:true})},
 async 'GET me'(){
  let s=await me();if(!s)return J({error:'auth'},401);
- if(s.status!=='submitted'&&Date.now()>endOf(s)+15000)s=await finalize(s,s.code);
+ if(s.status!=='submitted'&&Date.now()>endOf(s)+15000){try{s=await finalize(s,s.code)}catch{return J({error:'busy'},503)}}
  if(s.status==='submitted')return J({done:true,name:s.name});
  const q=CODING[s.coding_q];
  return J({name:s.name,class:s.class,endsAt:endOf(s),now:Date.now(),round:s.mcq?2:1,mcq:MCQ.map(({q,o})=>({q,o})),
@@ -47,11 +48,15 @@ async 'POST submit'(req){
 // ---- admin
 async 'POST admin/login'(req){
  const {password}=await req.json();
- if(!process.env.ADMIN_PASSWORD||password!==process.env.ADMIN_PASSWORD)return J({error:'Wrong admin password'},401);
+ const env=(process.env.ADMIN_PASSWORD||'').trim().replace(/^(["'])(.*)\1$/,'$2');
+ if(!env)return J({error:'ADMIN_PASSWORD is not set on the server. Add it to .env.local (or your host env vars) and restart/redeploy.'},500);
+ if((password||'').trim()!==env)return J({error:'Wrong admin password'},401);
  set('fb_a',{a:1});return J({ok:true})},
+async 'POST admin/logout'(){cookies().delete('fb_a');return J({ok:true})},
 async 'GET admin/students'(){
  if(!adm())return J({error:'auth'},401);
- const {data}=await db.from('students').select('*').order('created_at',{ascending:false});
+ const {data,error}=await db.from('students').select('*').order('created_at',{ascending:false});
+ if(error)return J({error:'Supabase: '+error.message+' — check SUPABASE_URL, SUPABASE_SERVICE_KEY (service_role key) and that supabase/schema.sql was run.'},500);
  return J({students:data,mcq:MCQ,coding:CODING.map(c=>c.title)})},
 async 'POST admin/students'(req){
  if(!adm())return J({error:'auth'},401);
@@ -76,5 +81,5 @@ async 'DELETE admin/students'(req){
  await db.from('students').delete().eq('id',new URL(req.url).searchParams.get('id'));return J({ok:true})}};
 async function go(req,{params}){
  const h=H[req.method+' '+params.r.join('/')];if(!h)return J({error:'Not found'},404);
- try{return await h(req)}catch(e){return J({error:e.message},500)}}
+ try{return await h(req)}catch(e){const c=e.cause?.code||e.cause?.message;return J({error:e.message+(c?` (${c})`:'')+(/fetch failed/.test(e.message)?' - server cannot reach the compiler: check RUNNER_TYPE / RUNNER_URL and internet':'')},500)}}
 export {go as GET,go as POST,go as DELETE};

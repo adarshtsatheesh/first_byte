@@ -8,8 +8,9 @@ export default function Admin(){
  const [auth,setAuth]=useState(null);const [pw,setPw]=useState('');const [d,setD]=useState({students:[],mcq:[],coding:[]});
  const [tab,setTab]=useState('students');const [name,setName]=useState('');const [cls,setCls]=useState(CLASSES[0]);
  const [msg,setMsg]=useState('');const [view,setView]=useState(null);const [q,setQ]=useState('');const f=useRef();
- async function load(){const x=await api('admin/students');if(x.status===401)return setAuth(false);setAuth(true);setD(x)}
- useEffect(()=>{load();const t=setInterval(()=>auth&&load(),10000);return()=>clearInterval(t)},[auth]);
+ async function load(){const x=await api('admin/students');if(x.status===401)return setAuth(false);setAuth(true);if(!x.ok||!x.students)return setMsg(x.error||'Could not load students');setD(x)}
+ useEffect(()=>{api('admin/logout',{}).then(()=>setAuth(false))},[]);
+ useEffect(()=>{if(!auth)return;const t=setInterval(load,10000);return()=>clearInterval(t)},[auth]);
  async function login(e){e.preventDefault();const x=await api('admin/login',{password:pw});if(x.ok)load();else setMsg(x.error)}
  async function add(rows){const x=await api('admin/students',{rows});setMsg(x.error||`Added ${x.added}${x.bad?`, skipped ${x.bad} (bad name/class)`:''}`);load()}
  function csv(e){const fl=e.target.files[0];if(!fl)return;const rd=new FileReader();
@@ -26,7 +27,7 @@ export default function Admin(){
  const board=[...S.filter(s=>s.status!=='new')].sort((a,b)=>tot(b)-tot(a)||(dur(a)??9e9)-(dur(b)??9e9));
  const list=S.filter(s=>(s.name+s.class+s.username).toLowerCase().includes(q.toLowerCase()));
  return <div className="wrap">
-  <div className="top"><Brand small/><span className="tag s">ADMIN</span></div>
+  <div className="top"><Brand small/><div className="row"><span className="tag s">ADMIN</span><button className="btn ghostb sm" onClick={()=>{setPw('');api('admin/logout',{}).then(()=>setAuth(false))}}>LOGOUT</button></div></div>
   <div className="stats"><div className="stat">Players<b>{S.length}</b></div><div className="stat">Playing now<b>{live.length}</b></div><div className="stat">Submitted<b>{done.length}</b></div>
    <div className="stat">Top score<b>{board[0]?tot(board[0]):0}</b></div></div>
   <div className="tabs">{['students','leaderboard'].map(t=><button key={t} className={'btn sm '+(tab===t?'':'ghostb')} onClick={()=>setTab(t)}>{t.toUpperCase()}</button>)}</div>
