@@ -42,13 +42,13 @@ export default function Admin(){
    <button className="btn ghostb sm" style={{marginLeft:'auto'}} onClick={expRes} disabled={!board.length}>EXPORT RESULTS</button></div>
   {tab==='overview'&&<>
    <div className="stats">
-    <div className="stat">Players<b>{S.length}</b></div><div className="stat">Playing now<b>{live.length}</b></div><div className="stat">Submitted<b>{done.length}</b></div>
+    <div className="stat">Players<b>{S.length}</b></div><div className="stat">Playing now<b>{live.length}</b></div><div className="stat">Submitted<b>{done.length}</b></div><div className="stat">With violations<b style={S.some(s=>s.violation_count)?{color:'#ff5c5c'}:null}>{S.filter(s=>s.violation_count>0).length}</b></div>
     <div className="stat">Not started<b>{S.length-live.length-done.length}</b></div><div className="stat">Average score<b>{done.length?Math.round(avg(done.map(tot))):0}</b></div>
     <div className="stat">Top score<b>{board[0]?tot(board[0]):0}</b></div><div className="stat">Average time<b style={{fontSize:'.9rem'}}>{fmt(times.length?Math.round(avg(times)):null)}</b></div>
     <div className="stat">Fastest finish<b style={{fontSize:'.9rem'}}>{fmt(times.length?Math.min(...times):null)}</b></div></div>
    <div className="card" style={{marginTop:16}}><h4>Live players</h4><p className="sub">Currently inside the challenge</p>
-    <div className="tw"><table><thead><tr><th>Name</th><th>Class</th><th>Stage</th><th>Elapsed</th><th>Runs</th><th>Code lines</th></tr></thead><tbody>
-    {live.map(s=><tr key={s.id}><td>{s.name}</td><td>{s.class}</td><td><span className="tag p">{s.mcq?'Round 2':'Round 1'}</span></td><td className="mono">{fmt(Math.round((Date.now()-new Date(s.started_at))/1000))}</td><td>{s.runs||0}</td><td>{lines(s.code)}</td></tr>)}</tbody></table>
+    <div className="tw"><table><thead><tr><th>Name</th><th>Class</th><th>Stage</th><th>Elapsed</th><th>Runs</th><th>Code lines</th><th>Viol.</th></tr></thead><tbody>
+    {live.map(s=><tr key={s.id}><td>{s.name}</td><td>{s.class}</td><td><span className="tag p">{s.mcq?'Round 2':'Round 1'}</span></td><td className="mono">{fmt(Math.round((Date.now()-new Date(s.started_at))/1000))}</td><td>{s.runs||0}</td><td>{lines(s.code)}</td><td>{(x=>x?<b style={{color:'#ff5c5c'}}>{x}</b>:0)(s.violation_count)}</td></tr>)}</tbody></table>
     {!live.length&&<p className="mut" style={{padding:12}}>Nobody is playing right now.</p>}</div></div>
    <div className="charts">
     <div className="card"><h4>Score distribution</h4><p className="sub">Submitted players by total score (out of 150)</p><VBars data={hist}/></div>
@@ -75,9 +75,9 @@ export default function Admin(){
   {tab==='leaderboard'&&<div className="card">
    <div className="row" style={{marginBottom:12}}><label className="mut" htmlFor="tn" style={{fontSize:'.85rem'}}>Highlight top</label>
     <input id="tn" type="number" min="1" className="inp" style={{width:90}} value={topN} onChange={e=>setTopN(Math.max(1,+e.target.value||1))}/><span className="mut" style={{fontSize:'.8rem'}}>players (dashed line marks the cut)</span></div>
-   <div className="tw"><table><thead><tr><th>Rank</th><th>Name</th><th>Class</th><th>R1 /50</th><th>R2 /100</th><th>Total</th><th>Tests</th><th>Runs</th><th>Lines</th><th>R1 time</th><th>R2 time</th><th>Total time</th><th>Status</th></tr></thead><tbody>
+   <div className="tw"><table><thead><tr><th>Rank</th><th>Name</th><th>Class</th><th>R1 /50</th><th>R2 /100</th><th>Total</th><th>Tests</th><th>Runs</th><th>Lines</th><th>Viol.</th><th>R1 time</th><th>R2 time</th><th>Total time</th><th>Status</th></tr></thead><tbody>
    {board.map((s,i)=>{const t=tm(s);return <tr key={s.id} className={`${i<topN?'in':'out'} ${i===topN-1?'cut':''} r${i+1}`} onClick={()=>setView(s)} style={{cursor:'pointer'}}><td className="rank">{i+1}</td><td>{s.name}</td><td>{s.class}</td><td>{s.mcq_score}</td><td>{s.coding_score}</td>
-    <td><b>{tot(s)}</b><div className="mbar"><i style={{width:(100*tot(s)/150)+'%'}}/></div></td><td>{s.coding_detail?`${s.coding_detail.passed}/${s.coding_detail.total}`:'-'}</td><td>{s.runs||0}</td><td>{lines(s.code)}</td>
+    <td><b>{tot(s)}</b><div className="mbar"><i style={{width:(100*tot(s)/150)+'%'}}/></div></td><td>{s.coding_detail?`${s.coding_detail.passed}/${s.coding_detail.total}`:'-'}</td><td>{s.runs||0}</td><td>{lines(s.code)}</td><td>{(x=>x?<b style={{color:'#ff5c5c'}}>{x}</b>:0)(s.violation_count)}</td>
     <td className="mono">{fmt(t.r1)}</td><td className="mono">{fmt(t.r2)}</td><td className="mono">{fmt(t.all)}</td><td>{st(s)}</td></tr>})}
    </tbody></table>{!board.length&&<p className="mut" style={{padding:16}}>Nobody has started yet.</p>}</div><p className="mut" style={{fontSize:'.8rem',marginTop:10}}>Ties are broken by faster total time. Click a row for details. Refreshes every 10 seconds.</p></div>}
   {tab==='credentials'&&<div className="card"><div className="filters"><select className="inp" value={fc} onChange={e=>setFc(e.target.value)}><option value="">All classes</option>{CLASSES.map(c=><option key={c}>{c}</option>)}</select>
