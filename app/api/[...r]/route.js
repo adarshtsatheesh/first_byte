@@ -6,7 +6,7 @@ const DUR=(+process.env.DURATION_MIN||60)*60000;
 const J=(d,s=200)=>N.json(d,{status:s});
 const norm=s=>(s||'').replace(/\r/g,'').split('\n').map(l=>l.trimEnd()).join('\n').trim();
 const rnd=(n,c)=>[...Array(n)].map(()=>c[Math.floor(Math.random()*c.length)]).join('');
-const endOf=s=>new Date(s.started_at).getTime()+DUR;
+const endOf=s=>s.started_at?new Date(s.started_at).getTime()+DUR:Infinity;
 async function me(){const s=read('fb_s');if(!s)return null;const {data}=await db.from('students').select('*').eq('id',s.id).single();return data}
 async function finalize(st,code){
  if(st.status==='submitted')return st;code=(code||'').slice(0,20000);
@@ -25,7 +25,7 @@ async 'POST login'(req){
  set('fb_s',{id:st.id});return J({ok:true})},
 async 'GET me'(){
  let s=await me();if(!s)return J({error:'auth'},401);
- if(s.status!=='submitted'&&Date.now()>endOf(s)+15000){try{s=await finalize(s,s.code)}catch{return J({error:'busy'},503)}}
+ if(s.status!=='submitted'&&s.started_at&&Date.now()>endOf(s)+15000){try{s=await finalize(s,s.code)}catch{return J({error:'busy'},503)}}
  if(s.status==='submitted')return J({done:true,name:s.name});
  if(!s.started_at)return J({ready:false,name:s.name,class:s.class,minutes:DUR/60000});
  const q=CODING[s.coding_q];
@@ -80,6 +80,10 @@ async 'POST admin/students'(req){
   out.push({name,class:C,coding_q:q,username:(name.split(/\s+/)[0].toLowerCase().replace(/[^a-z]/g,'')||'user').slice(0,8)+rnd(3,'0123456789'),password:rnd(6,'ABCDEFGHJKLMNPQRSTUVWXYZ23456789')});}
  if(out.length){const {error}=await db.from('students').insert(out);if(error)return J({error:error.message},500)}
  return J({added:out.length,bad:bad.length})},
+async 'POST admin/repair'(){
+ if(!adm())return J({error:'auth'},401);
+ const {data,error}=await db.from('students').update({status:'new',submitted_at:null,mcq:null,r1_done_at:null,runs:0,mcq_score:0,code:null,coding_score:0,coding_detail:null}).eq('status','submitted').is('started_at',null).select('id');
+ if(error)return J({error:error.message},500);return J({fixed:(data||[]).length})},
 async 'POST admin/reset'(req){
  if(!adm())return J({error:'auth'},401);const {id}=await req.json();
  await db.from('students').update({status:'new',started_at:null,submitted_at:null,mcq:null,r1_done_at:null,runs:0,mcq_score:0,code:null,coding_score:0,coding_detail:null}).eq('id',id);return J({ok:true})},
