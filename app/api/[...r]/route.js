@@ -10,10 +10,10 @@ const endOf=s=>new Date(s.started_at).getTime()+DUR;
 async function me(){const s=read('fb_s');if(!s)return null;const {data}=await db.from('students').select('*').eq('id',s.id).single();return data}
 async function finalize(st,code){
  if(st.status==='submitted')return st;code=(code||'').slice(0,20000);
- let p=0;const tests=CODING[st.coding_q].tests;
+ let p=0,det=[];const tests=CODING[st.coding_q].tests;
  if(code.trim()){const rs=await Promise.all(tests.map(([i,o])=>runC(code,i+'\n').then(r=>norm(r.stdout)===norm(o)).catch(()=>null)));
-  if(rs.includes(null))throw new Error('Compiler service is busy. Please press Submit again.');p=rs.filter(Boolean).length}
- const {data}=await db.from('students').update({code,coding_score:Math.round(100*p/tests.length),coding_detail:{passed:p,total:tests.length},status:'submitted',submitted_at:new Date().toISOString()}).eq('id',st.id).select().single();
+  if(rs.includes(null))throw new Error('Compiler service is busy. Please press Submit again.');p=rs.filter(Boolean).length;det=rs.map(Boolean)}
+ const {data}=await db.from('students').update({code,coding_score:Math.round(100*p/tests.length),coding_detail:{passed:p,total:tests.length,tests:det},status:'submitted',submitted_at:new Date().toISOString()}).eq('id',st.id).select().single();
  return data}
 const adm=()=>!!read('fb_a');
 const H={
@@ -22,28 +22,34 @@ async 'POST login'(req){
  const {data:st}=await db.from('students').select('*').eq('username',(username||'').trim().toLowerCase()).maybeSingle();
  if(!st||st.password!==(password||'').trim().toUpperCase())return J({error:'Wrong username or password.'},401);
  if(st.status==='submitted')return J({error:'You have already completed the challenge. Re-entry is not allowed.'},403);
- if(!st.started_at)await db.from('students').update({started_at:new Date().toISOString(),status:'in_progress'}).eq('id',st.id);
  set('fb_s',{id:st.id});return J({ok:true})},
 async 'GET me'(){
  let s=await me();if(!s)return J({error:'auth'},401);
  if(s.status!=='submitted'&&Date.now()>endOf(s)+15000){try{s=await finalize(s,s.code)}catch{return J({error:'busy'},503)}}
  if(s.status==='submitted')return J({done:true,name:s.name});
+ if(!s.started_at)return J({ready:false,name:s.name,class:s.class,minutes:DUR/60000});
  const q=CODING[s.coding_q];
  return J({name:s.name,class:s.class,endsAt:endOf(s),now:Date.now(),round:s.mcq?2:1,mcq:MCQ.map(({q,o})=>({q,o})),
   coding:{title:q.title,desc:q.desc,samples:q.tests.slice(0,2)},code:s.code||''})},
+async 'POST start'(){
+ const s=await me();if(!s||s.status==='submitted')return J({error:'auth'},401);
+ if(!s.started_at)await db.from('students').update({started_at:new Date().toISOString(),status:'in_progress'}).eq('id',s.id);
+ return J({ok:true})},
 async 'POST mcq'(req){
  const s=await me();if(!s||s.status==='submitted')return J({error:'auth'},401);
+ if(!s.started_at)return J({error:'Not started'},400);
  if(s.mcq)return J({error:'Round 1 already locked'},400);
  const {answers}=await req.json();if(!Array.isArray(answers)||answers.length!==MCQ.length)return J({error:'Bad answers'},400);
  const score=answers.reduce((t,a,i)=>t+(a===MCQ[i].a?10:0),0);
- await db.from('students').update({mcq:answers,mcq_score:score}).eq('id',s.id);return J({ok:true})},
+ await db.from('students').update({mcq:answers,mcq_score:score,r1_done_at:new Date().toISOString()}).eq('id',s.id);return J({ok:true})},
 async 'POST run'(req){
  const s=await me();if(!s||s.status==='submitted'||!s.mcq||Date.now()>endOf(s)+15000)return J({error:'Not allowed'},403);
  const {code,stdin}=await req.json();const c=(code||'').slice(0,20000);
- await db.from('students').update({code:c}).eq('id',s.id);
+ await db.from('students').update({code:c,runs:(s.runs||0)+1}).eq('id',s.id);
  return J(await runC(c,(stdin||'').slice(0,5000)))},
 async 'POST submit'(req){
  const s=await me();if(!s)return J({error:'auth'},401);
+ if(!s.started_at)return J({error:'Not started'},400);
  const {code}=await req.json();await finalize(s,code);return J({ok:true})},
 // ---- admin
 async 'POST admin/login'(req){
@@ -75,7 +81,7 @@ async 'POST admin/students'(req){
  return J({added:out.length,bad:bad.length})},
 async 'POST admin/reset'(req){
  if(!adm())return J({error:'auth'},401);const {id}=await req.json();
- await db.from('students').update({status:'new',started_at:null,submitted_at:null,mcq:null,mcq_score:0,code:null,coding_score:0,coding_detail:null}).eq('id',id);return J({ok:true})},
+ await db.from('students').update({status:'new',started_at:null,submitted_at:null,mcq:null,r1_done_at:null,runs:0,mcq_score:0,code:null,coding_score:0,coding_detail:null}).eq('id',id);return J({ok:true})},
 async 'DELETE admin/students'(req){
  if(!adm())return J({error:'auth'},401);
  await db.from('students').delete().eq('id',new URL(req.url).searchParams.get('id'));return J({ok:true})}};
