@@ -1,6 +1,6 @@
 import {NextResponse as N} from 'next/server';
 import {db} from '@/lib/db';import {read,set} from '@/lib/auth';import {cookies} from 'next/headers';import {runC} from '@/lib/runner';
-import {MCQ,CODING,CLASSES} from '@/lib/questions';
+import {MCQ,CODING,CLASSES,QUESTIONS_ERROR} from '@/lib/questions';
 export const dynamic='force-dynamic';export const maxDuration=60;
 const DUR=(+process.env.DURATION_MIN||60)*60000;
 const J=(d,s=200)=>N.json(d,{status:s});
@@ -67,6 +67,7 @@ async 'GET admin/students'(){
 async 'POST admin/students'(req){
  if(!adm())return J({error:'auth'},401);
  const {rows}=await req.json();
+ if(!CODING.length)return J({error:QUESTIONS_ERROR||'No coding problems loaded.'},500);
  const {data:ex}=await db.from('students').select('class,coding_q');const use={};
  ex.forEach(e=>{const u=use[e.class]??={};u[e.coding_q]=(u[e.coding_q]||0)+1});
  const out=[],bad=[];
@@ -75,7 +76,7 @@ async 'POST admin/students'(req){
   if(!name||!C){bad.push(r);continue}
   // same class never shares a question until all 10 are used
   const u=use[C]??={},cnt=CODING.map((_,i)=>u[i]||0),m=Math.min(...cnt),pool=cnt.map((c,i)=>c===m?i:-1).filter(i=>i>=0);
-  const q=pool[Math.floor(Math.random()*pool.length)];u[q]=(u[q]||0)+1;
+  const q=pool[Math.floor(Math.random()*pool.length)];if(!Number.isInteger(q)){bad.push(r);continue}u[q]=(u[q]||0)+1;
   out.push({name,class:C,coding_q:q,username:(name.split(/\s+/)[0].toLowerCase().replace(/[^a-z]/g,'')||'user').slice(0,8)+rnd(3,'0123456789'),password:rnd(6,'ABCDEFGHJKLMNPQRSTUVWXYZ23456789')});}
  if(out.length){const {error}=await db.from('students').insert(out);if(error)return J({error:error.message},500)}
  return J({added:out.length,bad:bad.length})},
