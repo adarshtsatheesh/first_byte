@@ -18,8 +18,8 @@ export default function Admin(){
  const dl=(txt,file)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv'}));a.download=file;a.click()};
  const Q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
  function expCred(){dl('name,class,username,password\n'+d.students.map(s=>[s.name,s.class,s.username,s.password].map(Q).join(',')).join('\n'),'first-byte-credentials.csv')}
- function expRes(){const H='rank,name,class,username,status,round1_score,round2_score,total,tests_passed,round1_time_s,round2_time_s,total_time_s,runs,started_at,submitted_at';
-  dl(H+'\n'+board.map((s,i)=>{const t=tm(s);return [i+1,s.name,s.class,s.username,s.status,s.mcq_score,s.coding_score,tot(s),s.coding_detail?`${s.coding_detail.passed}/${s.coding_detail.total}`:'',t.r1,t.r2,t.all,s.runs,s.started_at,s.submitted_at].map(Q).join(',')}).join('\n'),'first-byte-results.csv')}
+ function expRes(){const H='rank,name,class,username,status,round1_score,round2_score,total,tests_passed,round1_time_s,round2_time_s,total_time_s,runs,violations,started_at,submitted_at';
+  dl(H+'\n'+board.map((s,i)=>{const t=tm(s);return [i+1,s.name,s.class,s.username,s.status,s.mcq_score,s.coding_score,tot(s),s.coding_detail?`${s.coding_detail.passed}/${s.coding_detail.total}`:'',t.r1,t.r2,t.all,s.runs,s.violation_count||0,s.started_at,s.submitted_at].map(Q).join(',')}).join('\n'),'first-byte-results.csv')}
  async function act(m,s){if(m==='del'&&!confirm(`Delete ${s.name}?`))return;if(m==='reset'&&!confirm(`Reset ${s.name}? Their answers are wiped and they can play again.`))return;
   m==='del'?await api('admin/students?id='+s.id,null,'DELETE'):await api('admin/reset',{id:s.id});load()}
  const S=d.students,done=S.filter(s=>s.status==='submitted'),live=S.filter(s=>s.status==='in_progress');
@@ -66,9 +66,9 @@ export default function Admin(){
    <div className="card"><div className="filters"><input className="inp" placeholder="Search name, class or username" value={q} onChange={e=>setQ(e.target.value)}/>
     <select className="inp" value={fc} onChange={e=>setFc(e.target.value)}><option value="">All classes</option>{CLASSES.map(c=><option key={c}>{c}</option>)}</select>
     <select className="inp" value={fs} onChange={e=>setFs(e.target.value)}><option value="">All status</option><option value="new">new</option><option value="in_progress">in progress</option><option value="submitted">submitted</option></select></div>
-    <div className="tw"><table><thead><tr><th>Name</th><th>Class</th><th>Username</th><th>Password</th><th>Status</th><th>R1</th><th>R1 time</th><th>R2</th><th>R2 time</th><th>Total time</th><th>Runs</th><th>Total</th><th/></tr></thead><tbody>
+    <div className="tw"><table><thead><tr><th>Name</th><th>Class</th><th>Username</th><th>Password</th><th>Status</th><th>R1</th><th>R1 time</th><th>R2</th><th>R2 time</th><th>Total time</th><th>Runs</th><th>Viol.</th><th>Total</th><th/></tr></thead><tbody>
     {list.map(s=>{const t=tm(s);return <tr key={s.id}><td>{s.name}</td><td>{s.class}</td><td className="mono">{s.username}</td><td className="mono">{s.password}</td><td>{st(s)}</td>
-     <td>{s.mcq?s.mcq_score:'-'}</td><td className="mono">{fmt(t.r1)}</td><td>{s.status==='submitted'?s.coding_score:'-'}</td><td className="mono">{fmt(t.r2)}</td><td className="mono">{fmt(t.all)}</td><td>{s.runs||0}</td><td><b>{tot(s)}</b></td>
+     <td>{s.mcq?s.mcq_score:'-'}</td><td className="mono">{fmt(t.r1)}</td><td>{s.status==='submitted'?s.coding_score:'-'}</td><td className="mono">{fmt(t.r2)}</td><td className="mono">{fmt(t.all)}</td><td>{s.runs||0}</td><td style={s.violation_count?{color:'#ff5c5c',fontWeight:700}:null}>{s.violation_count||0}</td><td><b>{tot(s)}</b></td>
      <td className="row" style={{gap:6,flexWrap:'nowrap'}}><button className="btn ghostb sm" onClick={()=>setView(s)}>VIEW</button><button className="btn ghostb sm" onClick={()=>act('reset',s)}>RESET</button><button className="btn red sm" onClick={()=>act('del',s)}>DEL</button></td></tr>})}
     </tbody></table>{!list.length&&<p className="mut" style={{padding:16}}>No players match. Add one above or import a CSV.</p>}</div>
     <p className="mut" style={{fontSize:'.78rem',marginTop:10}}>Showing {list.length} of {S.length}. R1 time = login to Round 1 lock. R2 time = Round 1 lock to final submit.</p></div></>}
@@ -87,8 +87,9 @@ export default function Admin(){
   {view&&(()=>{const v=S.find(x=>x.id===view.id)||view,t=tm(v);return <div className="modal" onClick={()=>setView(null)}><div className="card" onClick={e=>e.stopPropagation()}>
    <div className="row sp"><h3>{v.name} · {v.class}</h3><button className="btn ghostb sm" onClick={()=>setView(null)}>CLOSE</button></div>
    <p className="mut" style={{margin:'8px 0'}}>{v.username} · {st(v)} · Problem: {d.coding[v.coding_q]}</p>
-   <div className="tl"><div>Total score<b style={{color:'var(--g)'}}>{tot(v)} / 150</b></div><div>Round 1<b>{v.mcq_score} / 50</b></div><div>Round 2<b>{v.coding_score} / 100</b></div><div>Run clicks<b>{v.runs||0}</b></div><div>Code lines<b>{lines(v.code)}</b></div></div>
+   <div className="tl"><div>Total score<b style={{color:'var(--g)'}}>{tot(v)} / 150</b></div><div>Round 1<b>{v.mcq_score} / 50</b></div><div>Round 2<b>{v.coding_score} / 100</b></div><div>Run clicks<b>{v.runs||0}</b></div><div>Code lines<b>{lines(v.code)}</b></div><div>Violations<b style={v.violation_count?{color:'#ff5c5c'}:null}>{v.violation_count||0}</b></div></div>
    <div className="tl"><div>Started<b>{clock(v.started_at)}</b></div><div>Round 1 locked<b>{clock(v.r1_done_at)}</b></div><div>Submitted<b>{clock(v.submitted_at)}</b></div><div>Round 1 time<b>{fmt(t.r1)}</b></div><div>Round 2 time<b>{fmt(t.r2)}</b></div><div>Total time<b>{fmt(t.all)}</b></div></div>
+   {(v.violations||[]).length>0&&<><h4>Screen-leave violations</h4><ul className="mut" style={{margin:'8px 0 16px',paddingLeft:18}}>{v.violations.map((x,i)=><li key={i}>{new Date(x.t).toLocaleTimeString()} — {({tab_hidden:'switched tab / minimized',window_blur:'clicked away from window',left_fullscreen:'left full screen'})[x.type]||x.type}</li>)}</ul></>}
    <h4>Hidden tests</h4><p style={{margin:'8px 0 16px'}}>{v.coding_detail?.tests?.length?v.coding_detail.tests.map((ok,i)=><span key={i} className={'chip '+(ok?'y':'n')} title={ok?'passed':'failed'}>{ok?'✓':'✕'}</span>):<span className="mut">Not graded yet.</span>}</p>
    <h4>Round 1 answers</h4>
    {v.mcq?d.mcq.map((m,i)=>{const a=v.mcq[i],ok=a===m.a;return <div key={i} style={{margin:'10px 0'}}><pre style={{marginBottom:4}}>{m.q}</pre>

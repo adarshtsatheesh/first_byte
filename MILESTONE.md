@@ -34,7 +34,8 @@ Goal: run the event smoothly and fairly.
 - [ ] Separate timers for Round 1 and Round 2
 - [ ] Admin controls: open/close the event, add extra time for one player, force-submit, bulk reset
 - [ ] Autosave of code every few seconds (survives refresh and crashes)
-- [ ] Anti-cheat signals: tab-switch count, paste events, shown in admin
+- [x] Tab lock (v1.2): fullscreen enforced from Start to submit; tab switch, minimize, click-away or leaving fullscreen locks the screen, is logged and shown in admin, auto-submits after MAX_VIOLATIONS (default 3). Run `supabase/m2.sql` once.
+- [ ] Anti-cheat signals: paste events, shown in admin
 - [ ] Login rate-limit and lockout after repeated wrong passwords
 - [ ] Live projector leaderboard page (auto-refresh, animated, no passwords visible)
 - [ ] Per-admin audit log (who reset/deleted what)

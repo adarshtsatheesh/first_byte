@@ -3,6 +3,8 @@ import {db} from '@/lib/db';import {read,set} from '@/lib/auth';import {cookies}
 import {MCQ,CODING,CLASSES,QUESTIONS_ERROR} from '@/lib/questions';
 export const dynamic='force-dynamic';export const maxDuration=60;
 const DUR=(+process.env.DURATION_MIN||60)*60000;
+// auto-submit after this many tab-leave / fullscreen-exit violations (0 = never auto-submit)
+const MAXV=process.env.MAX_VIOLATIONS===undefined||process.env.MAX_VIOLATIONS===''?3:+process.env.MAX_VIOLATIONS;
 const J=(d,s=200)=>N.json(d,{status:s});
 const norm=s=>(s||'').replace(/\r/g,'').split('\n').map(l=>l.trimEnd()).join('\n').trim();
 const rnd=(n,c)=>[...Array(n)].map(()=>c[Math.floor(Math.random()*c.length)]).join('');
@@ -27,9 +29,9 @@ async 'GET me'(){
  let s=await me();if(!s)return J({error:'auth'},401);
  if(s.status!=='submitted'&&s.started_at&&Date.now()>endOf(s)+15000){try{s=await finalize(s,s.code)}catch{return J({error:'busy'},503)}}
  if(s.status==='submitted')return J({done:true,name:s.name});
- if(!s.started_at)return J({ready:false,name:s.name,class:s.class,minutes:DUR/60000});
+ if(!s.started_at)return J({ready:false,name:s.name,class:s.class,minutes:DUR/60000,maxViol:MAXV});
  const q=CODING[s.coding_q];
- return J({name:s.name,class:s.class,endsAt:endOf(s),now:Date.now(),round:s.mcq?2:1,mcq:MCQ.map(({q,o})=>({q,o})),
+ return J({name:s.name,class:s.class,endsAt:endOf(s),now:Date.now(),round:s.mcq?2:1,viol:s.violation_count||0,maxViol:MAXV,mcq:MCQ.map(({q,o})=>({q,o})),
   coding:{title:q.title,desc:q.desc,samples:q.tests.slice(0,2)},code:s.code||''})},
 async 'POST start'(){
  const s=await me();if(!s||s.status==='submitted')return J({error:'auth'},401);
@@ -47,6 +49,17 @@ async 'POST run'(req){
  const {code,stdin}=await req.json();const c=(code||'').slice(0,20000);
  await db.from('students').update({code:c,runs:(s.runs||0)+1}).eq('id',s.id);
  return J(await runC(c,(stdin||'').slice(0,5000)))},
+async 'POST violation'(req){
+ const s=await me();if(!s)return J({error:'auth'},401);
+ if(s.status==='submitted')return J({done:true});
+ if(!s.started_at)return J({ok:true,count:0});
+ const {type,code}=await req.json();
+ const list=[...(s.violations||[]),{t:new Date().toISOString(),type:String(type||'unknown').slice(0,30)}].slice(-100);
+ const count=(s.violation_count||0)+1;
+ const {error}=await db.from('students').update({violations:list,violation_count:count}).eq('id',s.id);
+ if(error)return J({error:error.message+' (run supabase/m2.sql)'},500);
+ if(MAXV>0&&count>=MAXV){try{await finalize({...s,violation_count:count},code||s.code)}catch{return J({ok:true,count,max:MAXV,busy:true})}return J({done:true,count,max:MAXV})}
+ return J({ok:true,count,max:MAXV})},
 async 'POST submit'(req){
  const s=await me();if(!s)return J({error:'auth'},401);
  if(!s.started_at)return J({error:'Not started'},400);
@@ -82,11 +95,11 @@ async 'POST admin/students'(req){
  return J({added:out.length,bad:bad.length})},
 async 'POST admin/repair'(){
  if(!adm())return J({error:'auth'},401);
- const {data,error}=await db.from('students').update({status:'new',submitted_at:null,mcq:null,r1_done_at:null,runs:0,mcq_score:0,code:null,coding_score:0,coding_detail:null}).eq('status','submitted').is('started_at',null).select('id');
+ const {data,error}=await db.from('students').update({status:'new',submitted_at:null,mcq:null,r1_done_at:null,runs:0,mcq_score:0,code:null,coding_score:0,coding_detail:null,violations:[],violation_count:0}).eq('status','submitted').is('started_at',null).select('id');
  if(error)return J({error:error.message},500);return J({fixed:(data||[]).length})},
 async 'POST admin/reset'(req){
  if(!adm())return J({error:'auth'},401);const {id}=await req.json();
- await db.from('students').update({status:'new',started_at:null,submitted_at:null,mcq:null,r1_done_at:null,runs:0,mcq_score:0,code:null,coding_score:0,coding_detail:null}).eq('id',id);return J({ok:true})},
+ await db.from('students').update({status:'new',started_at:null,submitted_at:null,mcq:null,r1_done_at:null,runs:0,mcq_score:0,code:null,coding_score:0,coding_detail:null,violations:[],violation_count:0}).eq('id',id);return J({ok:true})},
 async 'DELETE admin/students'(req){
  if(!adm())return J({error:'auth'},401);
  await db.from('students').delete().eq('id',new URL(req.url).searchParams.get('id'));return J({ok:true})}};

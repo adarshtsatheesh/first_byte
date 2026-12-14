@@ -105,3 +105,5 @@ tr.out td{opacity:.55}tr.cut td{border-bottom:2px dashed var(--g2)}
 .ccard{border:1px dashed var(--g2);border-radius:10px;padding:14px;line-height:1.7;font-size:.9rem;break-inside:avoid}.ccard b:first-child{font-family:var(--px);font-size:.6rem;color:var(--g)}.ccard .cn{font-size:1.05rem;font-weight:600;margin-top:4px}
 @media print{body *{visibility:hidden}.pa,.pa *{visibility:visible}.pa{position:absolute;left:0;top:0;width:100%}body{background:#fff!important}.scan{display:none}
  .ccard,.ccard *{color:#000!important}.ccard{border:1px dashed #000}.cgrid{grid-template-columns:repeat(2,1fr)}}
+
+.lockov{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.97);display:flex;align-items:center;justify-content:center;padding:18px;text-align:center}.lockov .card{max-width:520px;width:100%}.lockov h2{font-family:var(--px);font-size:1rem;line-height:1.6;margin:14px 0 8px}
